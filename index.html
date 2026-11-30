@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CorridorRide · Ontario cost-sharing carpool board</title>
+  <meta name="description" content="A peer-to-peer expense-sharing bulletin board for Ontario intercity carpools. Drivers post trips they're already taking; riders share the cost." />
+
+  <!-- ===================== CONFIGURATION =====================
+       Paste your values from Supabase → Project Settings → API.
+       The anon key is safe to publish: Row Level Security in the SQL script protects the data. -->
+  <script>
+    const SUPABASE_URL = "https://mlkkmduqfpcvmsvixnxt.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_Y1WvM5CKejaUcQNcG_TpHA_CgxxIlFH";
+    const SUPPORT_EMAIL = "markjet55555@gmail.com"; // shown in the Terms and Privacy notice
+  </script>
+  <!-- ========================================================= -->
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+  <style>
+    body { font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+    dialog::backdrop { background: rgb(15 23 42 / .55); backdrop-filter: blur(2px); }
+    dialog[open] { animation: pop .15s ease-out; }
+    @keyframes pop { from { transform: translateY(8px); opacity: 0 } to { transform: none; opacity: 1 } }
+    @media (prefers-reduced-motion: reduce) { dialog[open] { animation: none } }
+    .field { display:block; width:100%; height:2.75rem; border-radius:.75rem; border:1px solid rgb(203 213 225); background:#fff; padding:0 .75rem; font-size:1rem; color:rgb(15 23 42); }
+    .field:focus { outline:none; border-color: rgb(16 185 129); box-shadow: 0 0 0 3px rgb(16 185 129 / .3); }
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; height:2.75rem; padding:0 1.25rem; border-radius:.75rem; font-weight:600; }
+    .btn:focus-visible { outline: 3px solid rgb(16 185 129 / .5); outline-offset: 2px; }
+    .btn[disabled] { opacity:.55; cursor:not-allowed; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col">
+
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
+    <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+      <a href="#find" class="flex items-center gap-2 font-bold text-lg tracking-tight">
+        <span class="w-9 h-9 rounded-xl bg-emerald-700 text-white grid place-items-center" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+        </span>
+        Corridor<span class="text-emerald-700 -ml-2">Ride</span>
+      </a>
+      <nav class="hidden sm:flex gap-1" aria-label="Main">
+        <a href="#find" data-nav="find" class="px-4 h-10 inline-flex items-center rounded-xl text-sm font-medium">Find a Ride</a>
+        <a href="#post" data-nav="post" class="px-4 h-10 inline-flex items-center rounded-xl text-sm font-medium">Post a Ride</a>
+        <a href="#my" data-nav="my" class="px-4 h-10 inline-flex items-center rounded-xl text-sm font-medium">My Rides</a>
+      </nav>
+      <div id="auth-area" class="flex items-center gap-2"></div>
+    </div>
+    <nav class="sm:hidden grid grid-cols-3 border-t border-slate-200" aria-label="Main (mobile)">
+      <a href="#find" data-nav="find" class="h-11 grid place-items-center text-sm font-medium">Find</a>
+      <a href="#post" data-nav="post" class="h-11 grid place-items-center text-sm font-medium">Post</a>
+      <a href="#my" data-nav="my" class="h-11 grid place-items-center text-sm font-medium">My Rides</a>
+    </nav>
+  </header>
+
+  <div id="setup-banner" class="hidden bg-amber-100 text-amber-900 text-sm">
+    <div class="max-w-5xl mx-auto px-4 py-3">
+      <strong>Setup needed:</strong> open <code>index.html</code> and replace <code>SUPABASE_URL</code> and <code>SUPABASE_ANON_KEY</code> at the top with your project's values (Supabase → Project Settings → API), then run the SQL script in the Supabase SQL Editor.
+    </div>
+  </div>
+
+  <main class="flex-1">
+    <!-- ================= FIND A RIDE ================= -->
+    <section id="view-find" data-view="find">
+      <div class="bg-gradient-to-br from-emerald-800 to-teal-700 text-white">
+        <div class="max-w-5xl mx-auto px-4 pt-10 pb-20">
+          <p class="inline-block text-sm bg-white/10 rounded-full px-3 py-1">Share the drive, split the cost, never for profit</p>
+          <h1 class="mt-4 text-3xl sm:text-4xl font-bold tracking-tight max-w-2xl" style="text-wrap:balance">Seats on trips Ontarians are already driving.</h1>
+          <p class="mt-2 text-emerald-50 max-w-xl">Toronto, Ottawa, Waterloo, London, Kingston, Hamilton and Guelph. Prices are capped at cost-sharing levels.</p>
+        </div>
+      </div>
+      <div class="max-w-5xl mx-auto px-4 -mt-12">
+        <form id="filters" class="bg-white rounded-2xl shadow-lg border border-slate-200 p-4 grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto] items-end">
+          <label class="block"><span class="block text-sm font-medium text-slate-700 mb-1">From</span><select name="origin" class="field city-select" data-any="Any city"></select></label>
+          <label class="block"><span class="block text-sm font-medium text-slate-700 mb-1">To</span><select name="destination" class="field city-select" data-any="Any city"></select></label>
+          <label class="block"><span class="block text-sm font-medium text-slate-700 mb-1">Date</span><input name="date" type="date" class="field" /></label>
+          <div class="flex gap-2">
+            <button class="btn bg-emerald-700 text-white hover:bg-emerald-800" type="submit">Search</button>
+            <button class="btn border border-slate-300 bg-white hover:bg-slate-50 font-medium" type="reset">Clear</button>
+          </div>
+        </form>
+        <div class="mt-6 flex items-center justify-between gap-3">
+          <h2 id="feed-title" class="text-lg font-semibold" aria-live="polite">Loading rides…</h2>
+          <span id="live-dot" class="hidden text-xs font-medium text-emerald-700 items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>Live</span>
+        </div>
+        <div id="rides" class="mt-4 grid gap-4 md:grid-cols-2"></div>
+        <div id="rides-empty" class="hidden mt-4 bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+          <p class="font-semibold">No rides match yet</p>
+          <p class="text-sm text-slate-500 mt-1">Try another date, clear the filters, or post the trip you're driving.</p>
+          <a href="#post" class="btn mt-4 bg-emerald-700 text-white hover:bg-emerald-800">Post a Ride</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= POST A RIDE ================= -->
+    <section id="view-post" data-view="post" class="hidden">
+      <div class="max-w-3xl mx-auto px-4 py-8">
+        <h1 class="text-2xl sm:text-3xl font-bold">Post a ride you're already taking</h1>
+        <p class="text-slate-600 mt-1">Offer empty seats and share the cost. One ride per day, priced at or below the cost-sharing limit.</p>
+        <div id="post-signin" class="hidden mt-6 bg-white rounded-2xl border border-slate-200 p-6 text-center">
+          <p class="font-semibold">Log in to post a ride</p>
+          <button class="btn mt-3 bg-emerald-700 text-white hover:bg-emerald-800" data-open-auth="login">Log in or sign up</button>
+        </div>
+        <form id="post-form" class="mt-6 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 grid gap-4 sm:grid-cols-2" novalidate>
+          <label class="block"><span class="block text-sm font-medium text-slate-700 mb-1">Origin city</span><select name="origin" class="field city-select" required data-any="Choose a city"></select></label>
+          <label class="block"><span class="block text-sm font-medium text-slate-700 mb-1">Destination city</span><select name="destination" class="field city-select" required data-any="Choose a city"></select></label>
+          <label class="block"><span class="block text-sm font-medium text-slate-700 mb-1">Date</span><input name="date" type="date" class="field" required /></label>
+          <label class="block"><span class="block text-sm font-medium text-slate-700 mb-1">Departure time</span><input name="time" type="time" class="field" required /></label>
+          <label class="block">
+            <span class="block text-sm font-medium text-slate-700 mb-1">Price per seat (CAD)</span>
+            <div class="relative"><span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">$</span><input name="price" type="number" min="1" step="0.5" inputmode="decimal" class="field pl-7" required /></div>
+            <span id="cap-hint" class="block text-xs text-slate-500 mt-1">Pick both cities to see the cost-sharing limit.</span>
+          </label>
+          <label class="block"><span class="block text-sm font-medium text-slate-700 mb-1">Available seats</span>
+            <select name="seats" class="field" required><option>1</option><option>2</option><option selected>3</option><option>4</option></select></label>
+          <label class="block"><span class="block text-sm font-medium text-slate-700 mb-1">Driver name (shown publicly)</span><input name="driver_name" class="field" maxlength="60" autocomplete="name" placeholder="e.g. Priya S." required /></label>
+          <label class="block"><span class="block text-sm font-medium text-slate-700 mb-1">WhatsApp / phone number</span><input name="phone" type="tel" class="field" autocomplete="tel" placeholder="(613) 555-0123" required />
+            <span class="block text-xs text-slate-500 mt-1">Only shown to riders who reserve a seat.</span></label>
+          <fieldset class="sm:col-span-2">
+            <legend class="text-sm font-medium text-slate-700 mb-1">Your Ontario licence class</legend>
+            <div class="flex gap-4 text-sm">
+              <label class="flex items-center gap-2"><input type="radio" name="licence_class" value="G" class="w-4 h-4 accent-emerald-700" required /> Full G</label>
+              <label class="flex items-center gap-2"><input type="radio" name="licence_class" value="G2" class="w-4 h-4 accent-emerald-700" /> G2</label>
+              <span class="text-slate-500">G1 drivers can't post rides.</span>
+            </div>
+          </fieldset>
+          <div class="sm:col-span-2 space-y-3 rounded-xl border border-slate-200 p-4">
+            <label class="flex gap-3 items-start text-sm text-slate-700">
+              <input name="declarations" type="checkbox" class="mt-0.5 w-5 h-5 accent-emerald-700 shrink-0" required />
+              <span>I'm making this trip for my own purposes and would drive it without passengers. My licence is valid and my personal auto insurance covers this vehicle; I understand the standard Ontario policy only covers sharing the cost of an <em>occasional</em> trip, so if I carpool regularly I've confirmed coverage with my insurer. If I hold a G2 and I'm 19 or under, I'll follow the midnight-to-5 a.m. limit on young passengers. I won't accept or refuse riders on any ground protected by the Ontario Human Rights Code.</span>
+            </label>
+            <label class="flex gap-3 items-start text-sm text-slate-700">
+              <input name="terms" type="checkbox" class="mt-0.5 w-5 h-5 accent-emerald-700 shrink-0" required />
+              <span><strong>Terms of Use:</strong> I understand CorridorRide is a peer-to-peer expense-sharing bulletin board, not a transportation, taxi or ride-hailing service. I'm only recovering my costs, not making a profit. I agree to the <button type="button" class="underline text-emerald-700" data-open-terms>Terms of Use and Privacy Notice</button>.</span>
+            </label>
+          </div>
+          <p id="post-error" class="sm:col-span-2 hidden text-sm text-rose-700 bg-rose-50 rounded-lg px-3 py-2" role="alert"></p>
+          <div class="sm:col-span-2 flex justify-end">
+            <button id="post-submit" class="btn bg-emerald-700 text-white hover:bg-emerald-800" type="submit">Publish ride</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ================= MY RIDES ================= -->
+    <section id="view-my" data-view="my" class="hidden">
+      <div class="max-w-3xl mx-auto px-4 py-8">
+        <h1 class="text-2xl sm:text-3xl font-bold">My rides</h1>
+        <div id="my-signin" class="hidden mt-6 bg-white rounded-2xl border border-slate-200 p-6 text-center">
+          <p class="font-semibold">Log in to see your rides and seats</p>
+          <button class="btn mt-3 bg-emerald-700 text-white hover:bg-emerald-800" data-open-auth="login">Log in or sign up</button>
+        </div>
+        <div id="my-content" class="hidden">
+          <h2 class="mt-6 text-lg font-semibold">Seats I've reserved</h2>
+          <div id="my-seats" class="mt-3 grid gap-3"></div>
+          <h2 class="mt-8 text-lg font-semibold">Rides I'm driving</h2>
+          <div id="my-rides" class="mt-3 grid gap-3"></div>
+          <div class="mt-10 rounded-2xl border border-slate-200 bg-white p-5">
+            <h2 class="font-semibold">Account</h2>
+            <p class="text-sm text-slate-600 mt-1">Signed in as <span id="my-email" class="font-medium"></span></p>
+            <div class="mt-4 flex flex-wrap gap-2">
+              <button id="signout-btn" class="btn h-10 border border-slate-300 bg-white hover:bg-slate-50 font-medium">Sign out</button>
+              <button id="delete-btn" class="btn h-10 border border-rose-200 text-rose-700 bg-white hover:bg-rose-50 font-medium">Delete my account</button>
+            </div>
+            <p class="text-xs text-slate-500 mt-2">Deleting removes your account, your posted rides and your seat reservations. Seats you reserved are released.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white mt-12">
+    <div class="max-w-5xl mx-auto px-4 py-6 text-sm text-slate-500 flex flex-wrap gap-x-6 gap-y-2 justify-between">
+      <p>CorridorRide is a peer-to-peer expense-sharing bulletin board. It doesn't provide transportation.</p>
+      <button class="underline hover:text-slate-800" data-open-terms>Terms of Use &amp; Privacy</button>
+    </div>
+  </footer>
+
+  <!-- ================= AUTH DIALOG ================= -->
+  <dialog id="auth-dialog" class="w-[min(100%-2rem,28rem)] rounded-2xl p-0 shadow-2xl">
+    <div class="p-6">
+      <div class="flex items-center justify-between">
+        <h2 id="auth-title" class="text-lg font-semibold">Log in</h2>
+        <button class="w-9 h-9 rounded-full hover:bg-slate-100 grid place-items-center" data-close aria-label="Close">✕</button>
+      </div>
+      <p id="auth-reason" class="hidden text-sm text-slate-600 mt-1"></p>
+      <div id="auth-tabs" class="mt-4 grid grid-cols-2 bg-slate-100 rounded-xl p-1" role="tablist">
+        <button role="tab" data-tab="login" class="h-10 rounded-lg text-sm font-medium">Log in</button>
+        <button role="tab" data-tab="signup" class="h-10 rounded-lg text-sm font-medium">Sign up</button>
+      </div>
+      <form id="auth-form" class="mt-4 space-y-3" novalidate>
+        <label class="block" data-for="email"><span class="block text-sm font-medium text-slate-700 mb-1">Email</span><input name="email" type="email" class="field" autocomplete="email" required /></label>
+        <label class="block" data-for="password"><span class="block text-sm font-medium text-slate-700 mb-1">Password</span><input name="password" type="password" class="field" autocomplete="current-password" minlength="8" required /></label>
+        <label class="block hidden" data-for="dob"><span class="block text-sm font-medium text-slate-700 mb-1">Date of birth</span><input name="dob" type="date" class="field" autocomplete="bday" />
+          <span class="block text-xs text-slate-500 mt-1">You must be 18 or older. Never shown to other users.</span></label>
+        <label class="hidden gap-3 items-start text-sm text-slate-700" data-for="terms">
+          <input name="terms" type="checkbox" class="mt-0.5 w-5 h-5 accent-emerald-700 shrink-0" />
+          <span>I'm 18 or older and I agree to the <button type="button" class="underline text-emerald-700" data-open-terms>Terms of Use and Privacy Notice</button>. I understand CorridorRide is a peer-to-peer expense-sharing bulletin board, not a transportation service.</span>
+        </label>
+        <p id="auth-msg" class="hidden text-sm rounded-lg px-3 py-2" role="alert"></p>
+        <button id="auth-submit" class="btn w-full bg-emerald-700 text-white hover:bg-emerald-800" type="submit">Log in</button>
+        <button id="forgot-btn" type="button" class="w-full text-sm text-slate-600 hover:underline">Forgot password?</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- ================= TERMS DIALOG ================= -->
+  <dialog id="terms-dialog" class="w-[min(100%-2rem,40rem)] rounded-2xl p-0 shadow-2xl">
+    <div class="p-6 max-h-[80vh] overflow-y-auto text-sm text-slate-700 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-semibold text-slate-900">Terms of Use &amp; Privacy Notice</h2>
+        <button class="w-9 h-9 rounded-full hover:bg-slate-100 grid place-items-center" data-close aria-label="Close">✕</button>
+      </div>
+      <section>
+        <h3 class="font-semibold text-slate-900">1. What CorridorRide is</h3>
+        <p>CorridorRide is a peer-to-peer expense-sharing bulletin board. Drivers list trips they are already making for their own purposes, and riders contact them to share the cost. CorridorRide does not provide transportation, employ or contract drivers, set routes, or collect fares, and is not a party to any arrangement between users.</p>
+      </section>
+      <section>
+        <h3 class="font-semibold text-slate-900">2. Ontario carpool rules</h3>
+        <ul class="list-disc pl-5 space-y-1">
+          <li>Drivers may only ask riders for an amount that reimburses the costs of operating the vehicle on a non-profit basis (Ontario Regulation 418/21). CorridorRide caps the price per seat at $0.14 per km of the estimated driving distance between the two cities. This figure is CorridorRide policy, not a number set by the regulation.</li>
+          <li>Drivers may take passengers on no more than one one-way or round trip a day. CorridorRide allows one listing per driver per day.</li>
+          <li>Passengers must be incidental to the driver's own trip. Don't post trips you wouldn't otherwise drive, and don't make detours to earn money.</li>
+        </ul>
+      </section>
+      <section>
+        <h3 class="font-semibold text-slate-900">3. Eligibility, licences and insurance</h3>
+        <p>You must be 18 or older. Drivers must hold a valid full G or G2 Ontario licence (no G1), follow all licence conditions including G2 passenger limits, provide a working seatbelt for every passenger, and carry valid auto insurance. The standard Ontario auto policy covers sharing the cost of an occasional trip; drivers who carpool regularly must confirm coverage with their insurer.</p>
+      </section>
+      <section>
+        <h3 class="font-semibold text-slate-900">4. Your responsibilities</h3>
+        <p>Users arrange pickup, payment and conduct directly with each other and are responsible for their own decisions and safety. Don't discriminate on any ground protected by the Ontario Human Rights Code, harass anyone, misrepresent yourself, or use the board commercially. We may remove listings and suspend accounts that break these terms. In an emergency, call 911.</p>
+      </section>
+      <section>
+        <h3 class="font-semibold text-slate-900">5. Liability</h3>
+        <p>CorridorRide provides the board "as is". To the extent permitted by law, including Ontario's Consumer Protection Act, CorridorRide is not liable for trips, conduct or losses arising between users. Nothing in these terms limits rights you have under consumer protection law.</p>
+      </section>
+      <section>
+        <h3 class="font-semibold text-slate-900">6. Privacy (PIPEDA)</h3>
+        <ul class="list-disc pl-5 space-y-1">
+          <li>We collect your email, password (stored by our authentication provider, Supabase, in hashed form), date of birth, and the ride details you post, including a phone number for each ride.</li>
+          <li>Ride listings (cities, date, time, price, seats and driver name) are public. A driver's phone number is shown only to logged-in riders who reserve a seat. Your date of birth is never shown.</li>
+          <li>We use this information only to run the board. We don't sell it. Data is stored with Supabase, whose servers may be outside Canada.</li>
+          <li>You can delete your account at any time from My Rides, which deletes your rides and reservations. For access or correction requests, contact <span class="font-medium" data-support-email></span>.</li>
+        </ul>
+      </section>
+      <p class="text-xs text-slate-500">This is a summary for a peer-to-peer board. Have it reviewed by an Ontario lawyer before launch.</p>
+    </div>
+  </dialog>
+
+  <div id="toast" class="fixed z-50 left-1/2 -translate-x-1/2 bottom-6 w-[min(100%-2rem,28rem)] hidden" role="status" aria-live="polite"></div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    // ---------- reference data ----------
+    const CITIES = ["Toronto", "Ottawa", "Kitchener-Waterloo", "London", "Kingston", "Hamilton", "Guelph"];
+    const ROAD_KM = {
+      "Ottawa|Toronto": 450, "Kitchener-Waterloo|Toronto": 110, "London|Toronto": 190, "Kingston|Toronto": 260, "Hamilton|Toronto": 70,
+      "Guelph|Toronto": 95, "Kitchener-Waterloo|Ottawa": 550, "London|Ottawa": 640, "Kingston|Ottawa": 195, "Hamilton|Ottawa": 510,
+      "Guelph|Ottawa": 540, "Kitchener-Waterloo|London": 110, "Kingston|Kitchener-Waterloo": 365, "Hamilton|Kitchener-Waterloo": 70,
+      "Guelph|Kitchener-Waterloo": 30, "Kingston|London": 450, "Hamilton|London": 125, "Guelph|London": 115, "Hamilton|Kingston": 330,
+      "Guelph|Kingston": 355, "Guelph|Hamilton": 45,
+    };
+    const RATE_PER_KM = 0.14; // must match public.max_seat_price() in the SQL
+    const km = (a, b) => (a && b && a !== b ? ROAD_KM[[a, b].sort().join("|")] : null);
+    const capFor = (a, b) => { const d = km(a, b); return d ? Math.floor(d * RATE_PER_KM * 100) / 100 : null; };
+
+    // ---------- helpers ----------
+    const $ = (s, root = document) => root.querySelector(s);
+    const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const pad = (n) => String(n).padStart(2, "0");
+    const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+    const nowHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+    const fmtDate = (iso) => new Date(`${iso}T00:00`).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" });
+    const fmtTime = (t) => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}:${pad(m)} ${h < 12 ? "AM" : "PM"}`; };
+    const money = (n) => `$${Number(n).toFixed(2).replace(/\.00$/, "")}`;
+    const ageFrom = (dob) => { const [y, m, d] = dob.split("-").map(Number); const t = new Date(); return t.getFullYear() - y - ((t.getMonth() + 1 < m || (t.getMonth() + 1 === m && t.getDate() < d)) ? 1 : 0); };
+    const phoneDigits = (p) => { const d = String(p).replace(/\D/g, ""); return d.length === 10 ? `1${d}` : d; };
+    const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+    const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } } };
+
+    let toastTimer;
+    function toast(msg, tone = "ok") {
+      const el = $("#toast");
+      const color = tone === "error" ? "bg-rose-600" : tone === "info" ? "bg-slate-900" : "bg-emerald-700";
+      el.innerHTML = `<div class="${color} text-white rounded-xl shadow-lg px-4 py-3 text-sm">${esc(msg)}</div>`;
+      el.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add("hidden"), 4500);
+    }
+    function busy(btn, on, label) {
+      if (!btn) return;
+      if (on) { btn.dataset.label = btn.textContent; btn.textContent = label || "Working…"; btn.disabled = true; }
+      else { btn.textContent = btn.dataset.label || btn.textContent; btn.disabled = false; }
+    }
+    const friendly = (error) => {
+      const m = (error && (error.message || error.error_description)) || "Something went wrong. Please try again.";
+      if (/Failed to fetch|NetworkError/i.test(m)) return "Can't reach the server. Check your connection and try again.";
+      return m;
+    };
+
+    // ---------- Supabase ----------
+    const configured = !/YOUR-/.test(SUPABASE_URL) && !/YOUR-/.test(SUPABASE_ANON_KEY);
+    const sb = configured && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+    let session = null;
+    let myRequested = new Set();
+    const revealed = new Map(); // ride id -> { driver_name, contact_phone }
+    const RIDE_COLS = "id, driver_id, origin, destination, ride_date, departure_time, price_per_seat, seats_total, seats_available, driver_name, licence_class, created_at";
+    if (!sb) $("#setup-banner").classList.remove("hidden");
+    $$("[data-support-email]").forEach((el) => { el.textContent = SUPPORT_EMAIL; });
+
+    // ---------- city selects ----------
+    $$(".city-select").forEach((sel) => {
+      sel.innerHTML = `<option value="">${esc(sel.dataset.any)}</option>` + CITIES.map((c) => `<option>${esc(c)}</option>`).join("");
+    });
+    $$('input[type="date"][name="date"]').forEach((i) => { i.min = todayISO(); });
+    const maxDate = new Date(); maxDate.setDate(maxDate.getDate() + 90);
+    $('#post-form [name="date"]').max = `${maxDate.getFullYear()}-${pad(maxDate.getMonth() + 1)}-${pad(maxDate.getDate())}`;
+    $('#auth-form [name="dob"]').max = todayISO();
+
+    // ---------- routing between views ----------
+    function show(view) {
+      if (!["find", "post", "my"].includes(view)) view = "find";
+      $$("[data-view]").forEach((s) => s.classList.toggle("hidden", s.dataset.view !== view));
+      $$("[data-nav]").forEach((a) => {
+        const on = a.dataset.nav === view;
+        a.classList.toggle("bg-emerald-50", on); a.classList.toggle("text-emerald-800", on); a.classList.toggle("text-slate-600", !on);
+        if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      });
+      if (view === "find") loadRides();
+      if (view === "post") renderPostGate();
+      if (view === "my") loadMine();
+      window.scrollTo(0, 0);
+    }
+    window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+
+    // ---------- dialogs ----------
+    const authDialog = $("#auth-dialog"), termsDialog = $("#terms-dialog");
+    $$("[data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+    [authDialog, termsDialog].forEach((d) => d.addEventListener("click", (e) => { if (e.target === d) d.close(); }));
+    document.addEventListener("click", (e) => {
+      const t = e.target.closest("[data-open-terms]");
+      if (t) { e.preventDefault(); termsDialog.showModal(); }
+      const a = e.target.closest("[data-open-auth]");
+      if (a) openAuth(a.dataset.openAuth);
+    });
+
+    // ---------- auth ----------
+    let authMode = "login";
+    let afterAuth = null;
+    function setAuthMode(mode) {
+      authMode = mode;
+      const f = $("#auth-form");
+      $("#auth-title").textContent = { login: "Log in", signup: "Create your account", forgot: "Reset your password", recovery: "Choose a new password" }[mode];
+      $("#auth-tabs").classList.toggle("hidden", mode === "forgot" || mode === "recovery");
+      $$("#auth-tabs [data-tab]").forEach((b) => { const on = b.dataset.tab === mode; b.classList.toggle("bg-white", on); b.classList.toggle("shadow", on); b.setAttribute("aria-selected", on); });
+      $('[data-for="email"]', f).classList.toggle("hidden", mode === "recovery");
+      $('[data-for="password"]', f).classList.toggle("hidden", mode === "forgot");
+      $('[data-for="dob"]', f).classList.toggle("hidden", mode !== "signup");
+      $('[data-for="terms"]', f).classList.toggle("hidden", mode !== "signup");
+      $('[data-for="terms"]', f).classList.toggle("flex", mode === "signup");
+      f.elements.password.autocomplete = mode === "login" ? "current-password" : "new-password";
+      $("#auth-submit").textContent = { login: "Log in", signup: "Create account", forgot: "Send reset link", recovery: "Save new password" }[mode];
+      $("#forgot-btn").classList.toggle("hidden", mode !== "login");
+      authMsg("");
+    }
+    function authMsg(text, tone = "error") {
+      const el = $("#auth-msg");
+      el.textContent = text;
+      el.className = `text-sm rounded-lg px-3 py-2 ${text ? "" : "hidden"} ${tone === "error" ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-800"}`;
+    }
+    function openAuth(mode = "login", reason = "", then = null) {
+      if (!sb) { toast("Connect Supabase first (see the banner at the top).", "error"); return; }
+      afterAuth = then;
+      $("#auth-reason").textContent = reason;
+      $("#auth-reason").classList.toggle("hidden", !reason);
+      $("#auth-form").reset();
+      setAuthMode(mode);
+      if (!authDialog.open) authDialog.showModal();
+    }
+    $$("#auth-tabs [data-tab]").forEach((b) => b.addEventListener("click", () => setAuthMode(b.dataset.tab)));
+    $("#forgot-btn").addEventListener("click", () => setAuthMode("forgot"));
+
+    $("#auth-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.target, btn = $("#auth-submit");
+      const email = f.elements.email.value.trim(), password = f.elements.password.value;
+      if (authMode !== "recovery" && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return authMsg("Enter a valid email address.");
+      if (authMode !== "forgot" && password.length < 8) return authMsg("Use a password of at least 8 characters.");
+      if (authMode === "signup") {
+        if (!f.elements.dob.value) return authMsg("Add your date of birth.");
+        if (ageFrom(f.elements.dob.value) < 18) return authMsg("You must be 18 or older to use CorridorRide.");
+        if (!f.elements.terms.checked) return authMsg("Please accept the Terms of Use to continue.");
+      }
+      busy(btn, true);
+      try {
+        if (authMode === "login") {
+          const { data, error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          session = data.session;
+          renderAuthArea();
+          authDialog.close();
+          toast("Welcome back!");
+          const fn = afterAuth; afterAuth = null; if (fn) fn();
+        } else if (authMode === "signup") {
+          const { data, error } = await sb.auth.signUp({
+            email, password,
+            options: { emailRedirectTo: location.origin + location.pathname, data: { dob: f.elements.dob.value, terms_accepted_at: new Date().toISOString() } },
+          });
+          if (error) throw error;
+          if (data.session) { session = data.session; renderAuthArea(); authDialog.close(); toast("Account created. Welcome!"); const fn = afterAuth; afterAuth = null; if (fn) fn(); }
+          else authMsg("Check your email and click the confirmation link, then log in.", "ok");
+        } else if (authMode === "forgot") {
+          const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+          if (error) throw error;
+          authMsg("If that email has an account, a reset link is on its way.", "ok");
+        } else if (authMode === "recovery") {
+          const { error } = await sb.auth.updateUser({ password });
+          if (error) throw error;
+          authDialog.close();
+          toast("Password updated.");
+        }
+      } catch (err) {
+        authMsg(/Invalid login credentials/i.test(err.message || "") ? "Wrong email or password." : friendly(err));
+      } finally { busy(btn, false); }
+    });
+
+    function renderAuthArea() {
+      const area = $("#auth-area");
+      if (session) {
+        area.innerHTML = `<span class="hidden md:inline text-sm text-slate-600 max-w-[14rem] truncate">${esc(session.user.email)}</span>
+          <button class="btn h-10 px-3 border border-slate-300 bg-white hover:bg-slate-50 text-sm font-medium" id="hdr-signout">Sign out</button>`;
+        $("#hdr-signout").addEventListener("click", signOut);
+      } else {
+        area.innerHTML = `<button class="btn h-10 px-4 bg-emerald-700 text-white hover:bg-emerald-800 text-sm" data-open-auth="login">Log in</button>`;
+      }
+    }
+    async function signOut() {
+      await sb.auth.signOut();
+      toast("Signed out.", "info");
+    }
+
+    // ---------- Find a Ride ----------
+    const filters = { origin: "", destination: "", date: "" };
+    $("#filters").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const f = e.target;
+      Object.assign(filters, { origin: f.elements.origin.value, destination: f.elements.destination.value, date: f.elements.date.value });
+      loadRides();
+    });
+    $("#filters").addEventListener("reset", () => { Object.assign(filters, { origin: "", destination: "", date: "" }); setTimeout(loadRides, 0); });
+
+    let loadSeq = 0;
+    async function loadRides() {
+      if (!sb) { $("#feed-title").textContent = "Connect Supabase to load rides"; renderRides([]); return; }
+      const seq = ++loadSeq;
+      let q = sb.from("rides").select(RIDE_COLS).gte("ride_date", todayISO()).order("ride_date").order("departure_time").limit(200);
+      if (filters.origin) q = q.eq("origin", filters.origin);
+      if (filters.destination) q = q.eq("destination", filters.destination);
+      if (filters.date) q = q.eq("ride_date", filters.date);
+      const [{ data, error }, mine] = await Promise.all([q, session ? sb.from("seat_requests").select("ride_id") : Promise.resolve({ data: [] })]);
+      if (seq !== loadSeq) return;
+      if (error) { $("#feed-title").textContent = "Couldn't load rides"; toast(friendly(error), "error"); return; }
+      myRequested = new Set((mine.data || []).map((r) => r.ride_id));
+      const rides = (data || []).filter((r) => !(r.ride_date === todayISO() && r.departure_time.slice(0, 5) <= nowHM()));
+      const label = [filters.origin || "Anywhere", filters.destination || "Anywhere"].join(" → ");
+      $("#feed-title").textContent = `${rides.length} ${rides.length === 1 ? "ride" : "rides"}${filters.origin || filters.destination ? ` · ${label}` : " across Ontario"}${filters.date ? ` · ${fmtDate(filters.date)}` : ""}`;
+      renderRides(rides);
+    }
+
+    function rideCard(r) {
+      const mine = session && r.driver_id === session.user.id;
+      const reserved = myRequested.has(r.id);
+      const full = r.seats_available < 1;
+      const c = revealed.get(r.id);
+      let action;
+      if (mine) action = `<span class="text-sm text-slate-500">Your ride</span>`;
+      else if (reserved) action = c ? "" : `<button class="btn h-10 bg-emerald-700 text-white hover:bg-emerald-800 text-sm" data-action="reveal" data-id="${esc(r.id)}">Show driver contact</button>`;
+      else if (full) action = `<button class="btn h-10 bg-slate-200 text-slate-500 text-sm" disabled>Full</button>`;
+      else action = `<button class="btn h-10 bg-emerald-700 text-white hover:bg-emerald-800 text-sm" data-action="request" data-id="${esc(r.id)}">Request Seat</button>`;
+      const contact = c ? contactBlock(r, c) : "";
+      return `<article class="bg-white rounded-2xl border border-slate-200 p-5">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="text-lg font-semibold">${esc(r.origin)} → ${esc(r.destination)}</p>
+            <p class="text-sm text-slate-600">${esc(fmtDate(r.ride_date))} · ${esc(fmtTime(r.departure_time))} · ${esc(r.driver_name)}</p>
+          </div>
+          <div class="text-right shrink-0"><p class="text-xl font-bold">${esc(money(r.price_per_seat))}</p><p class="text-xs text-slate-500">CAD / seat</p></div>
+        </div>
+        <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+          <span class="rounded-full px-2.5 py-1 ${full ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-700"} font-medium">${full ? "Full" : `${r.seats_available} of ${r.seats_total} seats left`}</span>
+          <span class="rounded-full px-2.5 py-1 bg-slate-100 text-slate-700">${esc(r.licence_class === "G2" ? "G2 driver" : "Full G driver")}</span>
+          <span class="rounded-full px-2.5 py-1 bg-emerald-50 text-emerald-800">Cost-sharing price</span>
+        </div>
+        <div class="mt-4 flex items-center justify-between gap-3">${action ? `<p class="text-xs text-slate-500">${reserved || mine ? "" : "Reserves 1 seat and shows the driver's contact."}</p>${action}` : ""}</div>
+        ${contact}
+      </article>`;
+    }
+    function contactBlock(r, c) {
+      const digits = phoneDigits(c.contact_phone);
+      const msg = encodeURIComponent(`Hi ${c.driver_name}, I reserved a seat on your CorridorRide trip ${r.origin} → ${r.destination} on ${fmtDate(r.ride_date)} at ${fmtTime(r.departure_time)}.`);
+      return `<div class="mt-4 rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm">
+        <p class="font-semibold text-emerald-900">Seat reserved. Contact ${esc(c.driver_name)} to arrange pickup and cost-sharing:</p>
+        <p class="mt-1 text-emerald-900 font-mono">${esc(c.contact_phone)}</p>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <a class="btn h-9 px-3 bg-emerald-700 text-white text-sm" href="https://wa.me/${esc(digits)}?text=${msg}" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+          <a class="btn h-9 px-3 border border-emerald-300 bg-white text-emerald-800 text-sm" href="tel:+${esc(digits)}">Call</a>
+          <button class="btn h-9 px-3 border border-slate-300 bg-white text-slate-700 text-sm font-medium" data-action="cancel" data-id="${esc(r.id)}">Cancel my seat</button>
+        </div>
+        <p class="mt-2 text-xs text-emerald-900/80">Pay only your share of the trip's costs. Never send money before the trip. In an emergency, call 911.</p>
+      </div>`;
+    }
+    function renderRides(rides) {
+      $("#rides").innerHTML = rides.map(rideCard).join("");
+      $("#rides-empty").classList.toggle("hidden", rides.length > 0 || !sb);
+    }
+
+    async function requestSeat(id, btn) {
+      if (!session) return openAuth("login", "Log in or create a free account to request a seat.", () => requestSeat(id));
+      busy(btn, true, "Reserving…");
+      const { data, error } = await sb.rpc("request_seat", { p_ride_id: id });
+      busy(btn, false);
+      if (error) { toast(friendly(error), "error"); loadRides(); return; }
+      const row = Array.isArray(data) ? data[0] : data;
+      revealed.set(id, row);
+      toast("Seat reserved. The driver's contact is below.");
+      await loadRides();
+      if (location.hash === "#my") loadMine();
+    }
+    async function cancelSeat(id, btn) {
+      busy(btn, true, "Cancelling…");
+      const { error } = await sb.rpc("cancel_seat", { p_ride_id: id });
+      busy(btn, false);
+      if (error) return toast(friendly(error), "error");
+      revealed.delete(id);
+      toast("Your seat was released.", "info");
+      loadRides(); loadMine();
+    }
+    document.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-action]");
+      if (!b) return;
+      const id = b.dataset.id;
+      if (b.dataset.action === "request" || b.dataset.action === "reveal") requestSeat(id, b);
+      if (b.dataset.action === "cancel") cancelSeat(id, b);
+      if (b.dataset.action === "delete-ride") deleteRide(id, b);
+    });
+
+    // live updates
+    let channel = null;
+    function subscribeLive() {
+      if (!sb || channel) return;
+      const refresh = debounce(() => { if (!$("#view-find").classList.contains("hidden")) loadRides(); }, 400);
+      channel = sb.channel("rides-feed")
+        .on("postgres_changes", { event: "*", schema: "public", table: "rides" }, refresh)
+        .subscribe((status) => {
+          const dot = $("#live-dot");
+          dot.classList.toggle("hidden", status !== "SUBSCRIBED");
+          dot.classList.toggle("inline-flex", status === "SUBSCRIBED");
+        });
+    }
+
+    // ---------- Post a Ride ----------
+    function renderPostGate() {
+      $("#post-signin").classList.toggle("hidden", !!session);
+      $("#post-form").classList.toggle("hidden", !session);
+      const f = $("#post-form");
+      if (session && !f.elements.driver_name.value) f.elements.driver_name.value = store.get("cr_driver_name") || "";
+      if (session && !f.elements.phone.value) f.elements.phone.value = store.get("cr_driver_phone") || "";
+    }
+    function updateCapHint() {
+      const f = $("#post-form");
+      const cap = capFor(f.elements.origin.value, f.elements.destination.value);
+      const hint = $("#cap-hint");
+      if (!cap) { hint.textContent = f.elements.origin.value && f.elements.origin.value === f.elements.destination.value ? "Choose two different cities." : "Pick both cities to see the cost-sharing limit."; hint.className = "block text-xs text-slate-500 mt-1"; return; }
+      const p = Number(f.elements.price.value);
+      const over = f.elements.price.value !== "" && p > cap;
+      hint.textContent = over ? `Above the cost-sharing limit. The most you can ask is ${money(cap)} per seat (${km(f.elements.origin.value, f.elements.destination.value)} km × $${RATE_PER_KM}/km).`
+        : `Cost-sharing limit for this route: ${money(cap)} per seat (${km(f.elements.origin.value, f.elements.destination.value)} km × $${RATE_PER_KM}/km).`;
+      hint.className = `block text-xs mt-1 ${over ? "text-rose-700 font-medium" : "text-slate-500"}`;
+    }
+    ["origin", "destination", "price"].forEach((n) => $("#post-form").elements[n].addEventListener("input", updateCapHint));
+    ["origin", "destination"].forEach((n) => $("#post-form").elements[n].addEventListener("change", updateCapHint));
+
+    $("#post-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.target, errEl = $("#post-error"), btn = $("#post-submit");
+      const fail = (m) => { errEl.textContent = m; errEl.classList.remove("hidden"); errEl.scrollIntoView({ block: "center", behavior: "smooth" }); };
+      errEl.classList.add("hidden");
+      if (!session) return openAuth("login", "Log in to post a ride.");
+      const v = {
+        origin: f.elements.origin.value, destination: f.elements.destination.value, date: f.elements.date.value, time: f.elements.time.value,
+        price: Number(f.elements.price.value), seats: Number(f.elements.seats.value), name: f.elements.driver_name.value.trim(), phone: f.elements.phone.value.trim(),
+        licence: (f.querySelector('[name="licence_class"]:checked') || {}).value,
+      };
+      const cap = capFor(v.origin, v.destination);
+      if (!v.origin || !v.destination) return fail("Choose an origin and a destination city.");
+      if (!cap) return fail("Origin and destination must be different cities.");
+      if (!v.date || !v.time) return fail("Add a date and a departure time.");
+      if (v.date < todayISO() || (v.date === todayISO() && v.time <= nowHM())) return fail("Departure must be in the future.");
+      if (!(v.price > 0)) return fail("Enter a price per seat.");
+      if (v.price > cap) return fail(`Price is above the cost-sharing limit of ${money(cap)} per seat for this route.`);
+      if (v.name.length < 2) return fail("Add the driver name riders will see.");
+      const phoneLen = v.phone.replace(/\D/g, "").length;
+      if (!/^[+0-9 ().-]+$/.test(v.phone) || phoneLen < 10 || phoneLen > 15) return fail("Enter a valid WhatsApp or phone number with area code, like (613) 555-0123 or +1 613 555 0123.");
+      if (!v.licence) return fail("Choose your licence class.");
+      if (!f.elements.declarations.checked) return fail("Please confirm the driver declarations.");
+      if (!f.elements.terms.checked) return fail("Please accept the Terms of Use: CorridorRide is a peer-to-peer expense-sharing bulletin board.");
+      busy(btn, true, "Publishing…");
+      const { error } = await sb.rpc("post_ride", {
+        p_origin: v.origin, p_destination: v.destination, p_date: v.date, p_time: v.time, p_price: v.price, p_seats: v.seats,
+        p_driver_name: v.name, p_phone: v.phone, p_licence_class: v.licence, p_terms: true, p_declarations: true,
+      });
+      busy(btn, false);
+      if (error) return fail(friendly(error));
+      store.set("cr_driver_name", v.name); store.set("cr_driver_phone", v.phone);
+      f.reset(); updateCapHint();
+      toast(`Your ${v.origin} → ${v.destination} ride is live.`);
+      Object.assign(filters, { origin: v.origin, destination: v.destination, date: "" });
+      const ff = $("#filters"); ff.elements.origin.value = v.origin; ff.elements.destination.value = v.destination; ff.elements.date.value = "";
+      location.hash = "#find";
+    });
+
+    // ---------- My Rides ----------
+    async function loadMine() {
+      $("#my-signin").classList.toggle("hidden", !!session);
+      $("#my-content").classList.toggle("hidden", !session);
+      if (!session || !sb) return;
+      $("#my-email").textContent = session.user.email;
+      const [seats, rides] = await Promise.all([
+        sb.from("seat_requests").select(`ride_id, created_at, rides(${RIDE_COLS})`).order("created_at", { ascending: false }),
+        sb.from("rides").select(RIDE_COLS).eq("driver_id", session.user.id).order("ride_date", { ascending: false }),
+      ]);
+      if (seats.error || rides.error) return toast(friendly(seats.error || rides.error), "error");
+      const seatRows = (seats.data || []).filter((s) => s.rides);
+      $("#my-seats").innerHTML = seatRows.length ? seatRows.map((s) => rideCard(s.rides)).join("")
+        : `<p class="text-sm text-slate-500">No seats reserved yet. <a class="text-emerald-700 underline" href="#find">Find a ride</a>.</p>`;
+      const rideRows = rides.data || [];
+      $("#my-rides").innerHTML = rideRows.length ? rideRows.map((r) => `
+        <article class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="font-semibold">${esc(r.origin)} → ${esc(r.destination)}</p>
+            <p class="text-sm text-slate-600">${esc(fmtDate(r.ride_date))} · ${esc(fmtTime(r.departure_time))} · ${esc(money(r.price_per_seat))}/seat</p>
+            <p class="text-sm text-slate-600">${r.seats_total - r.seats_available} of ${r.seats_total} seats reserved</p>
+          </div>
+          <button class="btn h-10 border border-rose-200 text-rose-700 bg-white hover:bg-rose-50 text-sm font-medium" data-action="delete-ride" data-id="${esc(r.id)}">Delete ride</button>
+        </article>`).join("")
+        : `<p class="text-sm text-slate-500">You haven't posted any rides. <a class="text-emerald-700 underline" href="#post">Post a ride</a>.</p>`;
+    }
+    async function deleteRide(id, btn) {
+      if (!confirmTwice(btn, "Tap again to delete")) return;
+      busy(btn, true, "Deleting…");
+      const { error } = await sb.from("rides").delete().eq("id", id);
+      busy(btn, false);
+      if (error) return toast(friendly(error), "error");
+      toast("Ride deleted. Riders who reserved will no longer see it.", "info");
+      loadMine();
+    }
+    function confirmTwice(btn, label) {
+      if (btn.dataset.armed === "1") { delete btn.dataset.armed; return true; }
+      btn.dataset.armed = "1"; const old = btn.textContent; btn.textContent = label;
+      setTimeout(() => { if (btn.dataset.armed === "1") { delete btn.dataset.armed; btn.textContent = old; } }, 4000);
+      return false;
+    }
+    $("#signout-btn").addEventListener("click", signOut);
+    $("#delete-btn").addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      if (!confirmTwice(btn, "Tap again to permanently delete")) return;
+      busy(btn, true, "Deleting…");
+      const { error } = await sb.rpc("delete_my_account");
+      busy(btn, false);
+      if (error) return toast(friendly(error), "error");
+      await sb.auth.signOut();
+      toast("Your account and data were deleted.", "info");
+      location.hash = "#find";
+    });
+
+    // ---------- start ----------
+    async function start() {
+      renderAuthArea();
+      if (sb) {
+        const { data } = await sb.auth.getSession();
+        session = data.session;
+        sb.auth.onAuthStateChange((event, s) => {
+          session = s;
+          if (event === "PASSWORD_RECOVERY") openAuth("recovery");
+          if (event === "SIGNED_OUT") { myRequested = new Set(); revealed.clear(); }
+          renderAuthArea();
+          const view = location.hash.slice(1) || "find";
+          if (view === "post") renderPostGate();
+          if (view === "my") loadMine();
+          if (view === "find") loadRides();
+        });
+        subscribeLive();
+      }
+      renderAuthArea();
+      show(location.hash.slice(1) || "find");
+    }
+    start();
+  })();
+  </script>
+</body>
+</html>
